@@ -1,5 +1,5 @@
 # Use the Ubuntu 24.10 base image
-FROM ubuntu:24.10
+FROM ubuntu:oracular-20250619
 
 # Update the package list and install packages
 RUN apt-get update && \
