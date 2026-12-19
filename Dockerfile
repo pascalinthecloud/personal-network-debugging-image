@@ -1,41 +1,44 @@
-# Use the Ubuntu 24.10 base image
-FROM ubuntu:24.10
+# kubectl: keep within one minor version of the cluster.
+FROM registry.k8s.io/kubectl:v1.36.6@sha256:0650805141538d13ccbb6bb9e0dd647bc415bc002898357970211c4d47224396 AS kubectl
 
-# Update the package list and install packages
-RUN apt-get update && \
-    apt-get install -y \
-    # Common utilities
-    gpg jq vim \
-    # Network utilities
-    iputils-ping traceroute telnet dnsutils mtr tcpdump curl wget nmap whois speedtest-cli \
-    # Database clients
-    postgresql-client \
-    # Performance testing
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+
+# upgrade: security fixes newer than the base image.
+# ca-certificates and curl first: adding the Microsoft repo needs both.
+RUN apt-get update \
+ && apt-get upgrade -y \
+ && apt-get install -y --no-install-recommends ca-certificates curl \
+ && . /etc/os-release \
+ && curl -fsSL "https://packages.microsoft.com/config/${ID}/${VERSION_ID}/packages-microsoft-prod.deb" -o /tmp/ms.deb \
+ && dpkg -i /tmp/ms.deb \
+ && rm /tmp/ms.deb \
+ && apt-get update \
+ && ACCEPT_EULA=Y apt-get install -y --no-install-recommends \
+    bind9-dnsutils \
+    gpg \
     iperf3 \
-    # File utilities
+    iproute2 \
+    iputils-ping \
+    jq \
+    mssql-tools18 \
+    mtr-tiny \
+    netcat-traditional \
+    nmap \
+    openssl \
+    postgresql-client \
     rsync \
-		netcat-traditional
+    speedtest-cli \
+    tcpdump \
+    telnet \
+    traceroute \
+    vim \
+    wget \
+    whois \
+ && rm -rf /var/lib/apt/lists/*
 
-# Import the public repository GPG keys & Register the Microsoft Ubuntu repository
-RUN curl https://packages.microsoft.com/keys/microsoft.asc |  tee /etc/apt/trusted.gpg.d/microsoft.asc && \ 
-    curl https://packages.microsoft.com/config/ubuntu/22.04/prod.list | tee /etc/apt/sources.list.d/mssql-release.list
+COPY --from=kubectl /bin/kubectl /usr/local/bin/kubectl
 
-# Import the public repository GPG keys & Register the Kubernetes repository
-RUN curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.32/deb/Release.key | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
-RUN echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.32/deb/ /' | tee /etc/apt/sources.list.d/kubernetes.list
-RUN chmod 644 /etc/apt/sources.list.d/kubernetes.list
+# ENV instead of .bashrc, so `kubectl exec pod -- sqlcmd` finds it too.
+ENV PATH="${PATH}:/opt/mssql-tools18/bin"
 
-
-# Update the package list and install mssql-tools18, unixodbc-dev and kubectl
-RUN apt-get update && \
-    ACCEPT_EULA=Y apt-get install mssql-tools18 unixodbc-dev kubectl -y
-
-RUN apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
-
-# Add mssql-tools to PATH environment variable permanently
-RUN echo 'export PATH="$PATH:/opt/mssql-tools18/bin"' >> ~/.bash_profile \
-&& echo 'source ~/.bash_profile' >> ~/.bashrc
-
-# Set the default command
 CMD ["/bin/bash"]
